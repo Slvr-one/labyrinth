@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "compilation": {
+    "source_root": ".",
+    "crate_root": "lib.rs",
+    "crate_name": "clamp_nonzero",
+    "source_files": ["lib.rs"]
+  },
+  "scope": { "kind": "selected_unit", "roots": ["clamp_nonzero"] },
+  "proof": {
+    "source_root": ".",
+    "sources": [
+      { "module": "Spec", "path": "Spec.lean", "role": "specification" },
+      { "module": "Proof", "path": "Proof.lean", "role": "proof" }
+    ]
+  }
+}

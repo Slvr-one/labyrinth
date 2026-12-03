@@ -22,6 +22,10 @@ prism := tools / "cache/lean-prism/4.35.0"
 lanes_src := tools / "src/lanes"
 lanes_app := "sandbox/lanes-counter"
 tui_session := "labyrinth-lean-tui"
+# Anneal in an x86-64 Linux container (colima/Docker); see tools/anneal/Dockerfile.
+anneal_image := "labyrinth-anneal:" + anneal_version
+anneal_volume := "labyrinth-anneal-olean"
+anneal_run := "docker run --rm --platform linux/amd64 --network none -v " + anneal_volume + ":/var/cache/anneal-olean"
 graph_jq := '"\(.block_kind) \(.block_name), shown as \(.display_style), \(.nodes | length) nodes", (.nodes[] | "  #\(.id) \(.kind) line \(.position.line + 1): \([.content | .. | objects | .text? | strings] | join("") | .[0:110]) -> \([.edges[].target])")'
 
 export ELAN_HOME := tools / "elan"
@@ -52,6 +56,11 @@ doctor:
     show "lean-prism" "$p"
     show "lean-tui" "$(first lean-tui --version || echo missing)"
     show "cargo-anneal" "$(first cargo-anneal anneal --version || echo missing)"
+    if i="$(docker image inspect --format '{{{{.Size}}' '{{anneal_image}}' 2>/dev/null)"; then
+      i="{{anneal_image}}, $((i / 1000000)) MB compressed"
+      docker volume inspect {{anneal_volume}} >/dev/null 2>&1 && i="$i, volume {{anneal_volume}}"
+    else i="missing (just anneal-image)"; fi
+    show "anneal image" "$i"
     if [ -d '{{lanes_src}}/.git' ]; then l="$(git -C '{{lanes_src}}' describe --tags) ($(git -C '{{lanes_src}}' rev-parse --short=12 HEAD))"; else l=missing; fi
     [ -x '{{lanes_src}}/.lake/build/bin/lanes' ] && l="$l, lanes CLI built"
     show "lanes" "$l"
@@ -122,11 +131,12 @@ install-lanes:
     fi
 
 # Remove everything the install recipes put on this machine (keeps lean/.lake; see clean-lean)
-[confirm("Delete the tools directory and the Lanes sandbox build? [y/N]")]
+[confirm("Delete the tools directory, the Lanes sandbox build and the Anneal image and volume? [y/N]")]
 [group('setup')]
 uninstall:
     rm -rf '{{tools}}' '{{lanes_app}}/.lake'
-    @echo "removed {{tools}} and {{lanes_app}}/.lake; the sandbox sources in {{lanes_app}} stay (delete the folder by hand if unwanted)"
+    @just --justfile '{{justfile()}}' _anneal-remove
+    @echo "removed {{tools}}, {{lanes_app}}/.lake and the Anneal image; the sandbox sources in {{lanes_app}} and sandbox/anneal-clamp-nonzero stay (delete them by hand if unwanted)"
 
 # Remove Labyrinth's Lake build and dependencies (lean/.lake, several GB)
 [confirm("Delete lean/.lake? Rebuilding needs install-lean and lean-build again. [y/N]")]
@@ -200,6 +210,45 @@ anneal-try:
     echo "--- cargo anneal verify"
     XDG_CACHE_HOME="$(mktemp -d)" cargo-anneal anneal verify --request "$dir/request.json" || true
     rm -rf "$(dirname "$dir")"
+
+# Build the x86-64 Linux image with Anneal's pinned toolchain (about 6 GB of disk; needs Docker, e.g. colima)
+[group('anneal')]
+anneal-image:
+    time docker build --platform linux/amd64 -t '{{anneal_image}}' tools/anneal
+    @docker image ls '{{anneal_image}}'
+
+# Verify Anneal's starter proof, then probe Labyrinth's scalar functions, in the container (offline)
+[group('anneal')]
+anneal-verify:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    docker image inspect '{{anneal_image}}' >/dev/null 2>&1 || { echo "no image {{anneal_image}}: run just anneal-image first"; exit 1; }
+    flags=""
+    # Under emulation (qemu) neither of Anneal's Lean sandboxes (bubblewrap, Landlock) can start,
+    # so the run opts out and Anneal marks the result TAINTED; the container is the isolation.
+    [ "$(uname -m)" = x86_64 ] || flags="--allow-unsandboxed-elaboration"
+    # A copy goes in on stdin: colima shares only the home folder, and nothing under rust/ can be touched.
+    time COPYFILE_DISABLE=1 tar -c --no-xattrs rust/src tools/anneal $(ls -d sandbox/anneal-* 2>/dev/null) \
+      | {{anneal_run}} -i -e ANNEAL_VERIFY_FLAGS="$flags" '{{anneal_image}}' \
+          bash -c 'mkdir -p work && tar -x -C work && exec work/tools/anneal/verify.sh'
+
+# Open a shell in the Anneal container with this checkout read-only at /work (colima shares only the home folder)
+[group('anneal')]
+anneal-shell:
+    {{anneal_run}} -it -v '{{justfile_directory()}}':/work:ro -w /work '{{anneal_image}}' bash
+
+# Remove the Anneal image, its cache volume and its Docker build cache (nothing else in Docker)
+[confirm("Delete the Anneal image, its cache volume and its build cache? [y/N]")]
+[group('anneal')]
+anneal-clean:
+    @just --justfile '{{justfile()}}' _anneal-remove
+
+# The build-cache filter matches only tools/anneal/Dockerfile's steps and its pinned Rust builder image.
+[private]
+_anneal-remove:
+    -docker image rm '{{anneal_image}}' 2>/dev/null
+    -docker volume rm {{anneal_volume}} 2>/dev/null
+    -docker buildx prune -f --filter 'description~=anneal|gcc-x86-64-linux-gnu.libc6-dev-amd64-cross|rust:1.100.0-slim-bookworm@sha256:bb875b0f' 2>/dev/null
 
 # Run the Lanes sandbox app's model check, counterexample search, proofs and in-memory tests
 [group('lanes')]
