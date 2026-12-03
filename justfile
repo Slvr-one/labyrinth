@@ -238,18 +238,21 @@ anneal-verify:
 anneal-shell:
     {{anneal_run}} -it -v '{{justfile_directory()}}':/work:ro -w /work '{{anneal_image}}' bash
 
-# Remove the Anneal image, its cache volume and its Docker build cache (nothing else in Docker)
-[confirm("Delete the Anneal image, its cache volume and its build cache? [y/N]")]
+# Remove the Anneal image, its cache volume and the build-cache steps that match Anneal's Dockerfile (stop any anneal-shell first)
+[confirm("Delete the Anneal image, its cache volume and its matching build cache? [y/N]")]
 [group('anneal')]
 anneal-clean:
     @just --justfile '{{justfile()}}' _anneal-remove
 
-# The build-cache filter matches only tools/anneal/Dockerfile's steps and its pinned Rust builder image.
+# Absent resources are skipped; any other Docker failure (daemon down, volume in use) stops the recipe.
+# The prune filter matches step text, so another project's cached step with the same text can go too.
 [private]
 _anneal-remove:
-    -docker image rm '{{anneal_image}}' 2>/dev/null
-    -docker volume rm {{anneal_volume}} 2>/dev/null
-    -docker buildx prune -f --filter 'description~=anneal|gcc-x86-64-linux-gnu.libc6-dev-amd64-cross|rust:1.100.0-slim-bookworm@sha256:bb875b0f' 2>/dev/null
+    #!/usr/bin/env bash
+    set -euo pipefail
+    ! docker image inspect '{{anneal_image}}' >/dev/null 2>&1 || docker image rm '{{anneal_image}}'
+    ! docker volume inspect {{anneal_volume}} >/dev/null 2>&1 || docker volume rm {{anneal_volume}}
+    docker buildx prune -f --filter 'description~=anneal|gcc-x86-64-linux-gnu.libc6-dev-amd64-cross|rust:1.100.0-slim-bookworm@sha256:bb875b0f' >/dev/null
 
 # Run the Lanes sandbox app's model check, counterexample search, proofs and in-memory tests
 [group('lanes')]

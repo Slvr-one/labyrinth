@@ -57,7 +57,8 @@ def handler (config : Config) : Handler Request Response where
   txn
     | .increment => do
       let c ← current.txn
-      if c.value.toInt < 0 then Txn.abort "a count below zero is outside the spec"
+      if c.value.toInt < 0 ∨ c.value.toInt > config.limit then
+        Txn.abort "a count outside 0..limit is outside the spec"
       else if c.value.toInt.toNat < config.limit then
         let c := { c with value := Int64.ofNat (c.value.toInt.toNat + 1) }
         let _ ← counts.upsert c
