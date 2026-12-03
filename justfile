@@ -205,11 +205,12 @@ anneal-try:
     dir="$(mktemp -d)/unit"
     cargo-anneal anneal init --standalone --proof-dir "$dir"
     for f in lib.rs Spec.lean Proof.lean; do echo "--- $f"; cat "$dir/$f"; done
+    cache="$(mktemp -d)"
     echo "--- cargo anneal setup"
-    XDG_CACHE_HOME="$(mktemp -d)" cargo-anneal anneal setup || true
+    XDG_CACHE_HOME="$cache" cargo-anneal anneal setup || true
     echo "--- cargo anneal verify"
-    XDG_CACHE_HOME="$(mktemp -d)" cargo-anneal anneal verify --request "$dir/request.json" || true
-    rm -rf "$(dirname "$dir")"
+    XDG_CACHE_HOME="$cache" cargo-anneal anneal verify --request "$dir/request.json" || true
+    rm -rf "$(dirname "$dir")" "$cache"
 
 # Build the x86-64 Linux image with Anneal's pinned toolchain (about 6 GB of disk; needs Docker, e.g. colima)
 [group('anneal')]
@@ -259,13 +260,18 @@ lanes-test:
 [group('lanes')]
 lanes-break:
     #!/usr/bin/env bash
-    set -uo pipefail
+    set -euo pipefail
     tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
     cp -cR '{{lanes_app}}' "$tmp/app"
     sed -i '' 's/c.value.toInt.toNat < config.limit/c.value.toInt.toNat ≤ config.limit/' "$tmp/app/LanesCounter/Counter.lean"
     grep -n 'config.limit then' "$tmp/app/LanesCounter/Counter.lean"
-    (cd "$tmp/app" && lake exe check find) || echo "(exit $? above: the search found the broken invariant)"
-    rm -rf "$tmp"
+    cd "$tmp/app"
+    lake build check
+    status=0
+    lake exe check find || status=$?
+    echo "(exit $status)"
+    [ "$status" -eq 1 ] || { echo "expected exit 1 (a counterexample found)"; exit 1; }
 
 # Serve the Lanes sandbox app in memory at http://127.0.0.1:<port> (Ctrl+C stops it; 8080 is taken here)
 [group('lanes')]

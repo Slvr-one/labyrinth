@@ -31,7 +31,8 @@ Everything below was run on this Mac on 2026-12-03; "Observed" is what came back
 | `just lean-check` | The repository's own gate (`tools/check`) for the steps that need no Charon/Aeneas. | `PASS` for repo-externals, kernel-check, build, audit (`932 roots audited`, only `propext`, `Classical.choice`, `Quot.sound`) and axiom-guard |
 | `just graph` | The Lean-Prism graph of `set_parent_spec` in `LabyrinthCore/Spec.lean` at 17:3, one line per tactic node. Another proof: `just graph LabyrinthCore/ConstructorCSR.lean 79:3`. | `theorem set_parent_spec, shown as proof, 36 nodes`, then `#0 tactic line 17: unfold tree.set_parent at h -> [1]` … `#35 tactic line 32: simp_all -> []`; the second gives `theorem constructor_csr_offsets_spec, shown as proof, 50 nodes` |
 | `just tui` | tmux opens with Helix on `LabyrinthCore/Spec.lean` (left) and lean-tui (right). Put the cursor on a tactic line, press `space` then `k`. Another file: `just tui LabyrinthCore/ConstructorCSR.lean`. If you are already inside tmux it switches to the new session. | lean-tui showed "Semantic tableau" of `theorem set_parent_spec`: boxes for `unfold tree.set_parent at h`, `dsimp only at h`, `split at h`, … each with `parents`, `child`, `new_parent`, `r`, `parents'`, `h` and the goal `⊢ (r = core.result.Result.Ok () → …`; the same for `constructor_csr_offsets_spec`. Lean checks the file first, so the graph appears after a few seconds; before that lean-tui says what it is waiting for. |
-| `q` in lean-tui, `:q` in Helix, or `just tui-stop` | The session closes, with its language servers. | session and processes gone |
+| `q` in lean-tui or `:q` in Helix | Closes only that pane's program; the other keeps running. Quit both, or use `just tui-stop`. | the other pane stays open |
+| `just tui-stop` | Closes the whole session, with its editor and language servers. | session and processes gone |
 | `just anneal-skill` | Anneal's bundled usage guide (Markdown). | printed |
 | `just anneal-try` | Anneal's starter (`pub fn zero() -> u64 { 0 }` with `Spec.lean`/`Proof.lean`) in a temp directory, then `setup` and `verify`. | Scaffold printed; `setup`: `error: the downloadable alpha toolchain requires x86-64 Linux with glibc`; `verify`: `[FAIL] … No usable anneal-rustc-capture binary or installed Anneal toolchain bundle was found` |
 | `just anneal-image` | Builds the Linux image `labyrinth-anneal:0.2.0-alpha.15` (see [Anneal in a container](#anneal-in-a-linux-container)). | finished in 4 min 36 s from an empty build cache; 1.12 GB compressed, 4.9 GB on disk |
@@ -261,7 +262,8 @@ output goes to the ignored `tools/check/target`).
 Downloads came from GitHub, releases.lean-lang.org, the Mathlib cache, Codeberg and crates.io, and
 for the Anneal image Docker Hub, the Ubuntu archive and the Rust toolchain server.
 Nothing from this repository was sent anywhere. The Lanes sandbox page loads htmx from
-`unpkg.com` in the browser; that comes from the Lanes template, not from these recipes.
+`unpkg.com` in the browser (the script is pinned with a Subresource Integrity hash); the page comes
+from the Lanes template, not from these recipes.
 
 To remove it all: `just uninstall` (asks first; deletes the tools directory,
 `sandbox/lanes-counter/.lake` and the Anneal image, volume and build cache), `just clean-lean`

@@ -28,12 +28,30 @@ def CounterView (response : Response) : Html :=
     </button>
   </div>
 
+/-- htmx 2 swaps no 4xx or 5xx response unless told to; 503 and 504 carry the notice. -/
+def htmxConfig : String :=
+  "{\"responseHandling\":[{\"code\":\"204\",\"swap\":false},{\"code\":\"[23]..\",\"swap\":true}," ++
+  "{\"code\":\"50[34]\",\"swap\":true,\"error\":false},{\"code\":\"...\",\"swap\":false,\"error\":true}]}"
+
+/-- Replaces the counter after a failed or unknown increment. It only reads: sending the increment
+again is the visitor's choice. -/
+def Notice (message : String) : Html :=
+  <div id="counter">
+    <p class="error">{message}</p>
+    <button {Hx.request Routes.count ()} {Hx.target "#counter"} {Hx.swap .outerHTML}>
+      "Read the count"
+    </button>
+  </div>
+
 def Page : Html :=
   <html lang="en">
     <head>
       <meta charset="utf-8"/>
       <title>"lanes-counter"</title>
-      <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+      <meta name="htmx-config" content={htmxConfig}/>
+      <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js"
+        integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+"
+        crossorigin="anonymous"></script>
     </head>
     <body>
       <h1>"lanes-counter"</h1>
@@ -53,9 +71,9 @@ def bridge : Http.Bridge (Db.Relay.sig Request Response) where
     ] request).getD (.error (.text "not found\n" 404))
   encode
     | .answered id r => some (id, .html (CounterView r).render)
-    | .failed id => some (id, .text "Nothing was changed. Try again.\n" 503)
+    | .failed id => some (id, .html (Notice "Nothing was changed.").render 503)
     | .unknown id =>
-      some (id, .text "The count may or may not have changed. Look at it before trying again.\n" 504)
+      some (id, .html (Notice "The count may or may not have changed. Read it before adding again.").render 504)
     | .call _ => none
 
 /-- Serve on `store`, or the problems that stop it: tables other than the ones `schema` declares,

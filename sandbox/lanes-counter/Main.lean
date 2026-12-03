@@ -48,6 +48,9 @@ def setup : Environment.Reader Setup := do
 def serve {S : Type} [Http.WebStore S] (c : Setup) (args : List String) (store : S) :
     IO UInt32 := Otel.Exporter.withConfig c.otel fun exporter => do
   let port := (args.head? >>= String.toNat?).getD 8080
+  if port > 65535 then
+    IO.eprintln s!"lanes-counter: {port} is not a port (0 to 65535)"
+    return 2
   let server : Http.ServerConfig :=
     { host := c.host, port := port.toUInt16, idle_ms := c.idle_ms
       ops := { readinessPath := some "/readyz", livenessPath := some "/healthz",
