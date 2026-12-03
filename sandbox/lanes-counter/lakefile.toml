@@ -1,0 +1,30 @@
+name = "lanes-counter"
+version = "0.1.0"
+defaultTargets = ["LanesCounter", "lanes-counter"]
+testDriver = "check"
+# Lake's artifact cache: each output is stored once per toolchain, by its content, shared by
+# every project on this machine, and hard-linked into `.lake/build`.
+enableArtifactCache = true
+restoreAllArtifacts = true
+
+[[require]]
+name = "lanes"
+# Lanes v0.0.3, the release this app was made from.
+# To move to another version, change `rev` and run `lake update lanes`.
+git = "https://github.com/tacitresearch/lanes"
+rev = "v0.0.3"
+
+[[lean_lib]]
+name = "LanesCounter"
+globs = ["LanesCounter.+"]
+
+# The application.
+[[lean_exe]]
+name = "lanes-counter"
+root = "Main"
+
+# `lake test`: the model checks, then the proofs built with warnings as errors. Check before you
+# prove (Lanes rule 5.1).
+[[lean_exe]]
+name = "check"
+root = "Check"

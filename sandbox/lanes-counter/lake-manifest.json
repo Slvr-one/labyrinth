@@ -1,0 +1,16 @@
+{"version": "1.3.0",
+ "packagesDir": ".lake/packages",
+ "packages":
+ [{"url": "https://github.com/tacitresearch/lanes",
+   "type": "git",
+   "subDir": null,
+   "scope": "",
+   "rev": "9152c294a82b38c46c76a06c0ba9940786285814",
+   "name": "lanes",
+   "manifestFile": "lake-manifest.json",
+   "inputRev": "v0.0.3",
+   "inherited": false,
+   "configFile": "lakefile.lean"}],
+ "name": "«lanes-counter»",
+ "lakeDir": ".lake",
+ "fixedToolchain": false}
